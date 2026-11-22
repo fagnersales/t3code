@@ -94,7 +94,13 @@ const toFeedItem = (item: OrchestrationV2TurnItem): ThreadFeedItem => {
   };
   switch (item.type) {
     case "user_message":
-      return { ...base, role: "user", text: item.text, createdBy: item.createdBy };
+      return {
+        ...base,
+        role: "user",
+        text: item.text,
+        createdBy: item.createdBy,
+        ...(item.senderThreadId === undefined ? {} : { senderThreadId: item.senderThreadId }),
+      };
     case "assistant_message":
       return { ...base, role: "assistant", text: item.text, streaming: item.streaming };
     case "reasoning":

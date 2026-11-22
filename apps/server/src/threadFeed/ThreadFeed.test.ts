@@ -168,6 +168,40 @@ layer("ThreadFeed", (it) => {
     ),
   );
 
+  it.effect("names the thread whose agent sent a user message", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const now = yield* DateTime.now;
+        const threadId = yield* seedThread("Written to");
+        const senderThreadId = yield* seedThread("Writer");
+        const sent = userMessage(threadId, 1, "from another agent", now);
+        yield* writeEvents(threadId, [
+          { type: "turn-item.updated", payload: userMessage(threadId, 0, "typed", now) },
+          {
+            type: "turn-item.updated",
+            payload:
+              sent.type === "user_message"
+                ? { ...sent, createdBy: "agent", creationSource: "mcp", senderThreadId }
+                : sent,
+          },
+        ]);
+        const events = yield* follow({ threadId, tail: 2 });
+        const start = yield* takeThrough(events, "ready");
+        assert.deepEqual(
+          start.flatMap((event) =>
+            event.type === "item"
+              ? [[event.item.createdBy, event.item.senderThreadId ?? null]]
+              : [],
+          ),
+          [
+            ["user", null],
+            ["agent", senderThreadId],
+          ],
+        );
+      }),
+    ),
+  );
+
   it.effect("without a position, sends the tail and the current state, then live events", () =>
     Effect.scoped(
       Effect.gen(function* () {
