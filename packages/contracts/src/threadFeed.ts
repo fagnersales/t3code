@@ -58,6 +58,8 @@ export const ThreadFeedItem = Schema.Struct({
   text: Schema.optionalKey(Schema.String),
   streaming: Schema.optionalKey(Schema.Boolean),
   createdBy: Schema.optionalKey(Schema.String),
+  /** A user message another thread's agent sent: that thread, in this environment. */
+  senderThreadId: Schema.optionalKey(Schema.String),
   tool: Schema.optionalKey(ThreadFeedTool),
   requestId: Schema.optionalKey(Schema.String),
   startedAt: Schema.NullOr(Schema.String),

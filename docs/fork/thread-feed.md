@@ -65,7 +65,8 @@ version 1.
 `assistant_message`, `reasoning`, `proposed_plan`, `command_execution`, `file_change`,
 `dynamic_tool`, `subagent`, `user_input_request`, `approval_request`, `error`, …), `status`,
 `title`, and when they apply: `role` (`user` or `assistant`), `text` (the whole text so far),
-`streaming`, `createdBy`, `requestId`, and `tool` (`name`, `input`, `output`, `exitCode`,
+`streaming`, `createdBy`, `senderThreadId` (a user message another thread's agent sent: that
+thread), `requestId`, and `tool` (`name`, `input`, `output`, `exitCode`,
 `truncated`; input and output are cut at 4,000 characters, read the full text with
 `t3 thread show`). Times are ISO strings: `startedAt`, `completedAt`, `updatedAt`.
 
