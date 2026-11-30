@@ -279,68 +279,125 @@ layer("ProjectFeed", (it) => {
     ),
   );
 
-  it.effect("sends a pull request linked or unlinked, and nothing for a refresh from GitHub", () =>
-    live(
-      Effect.gen(function* () {
-        const projectId = newProject();
-        const marker = yield* seed(projectId, "Marker");
-        const job = yield* seed(projectId, "Job");
-        const events = yield* follow({ ref: projectId });
-        const ready = yield* takeThrough(events, "ready");
-        assert.deepEqual(threadOf(ready, "Job")?.pullRequests, []);
+  it.effect(
+    "sends a pull request linked, unlinked or changing state, and nothing for its checks",
+    () =>
+      live(
+        Effect.gen(function* () {
+          const projectId = newProject();
+          const marker = yield* seed(projectId, "Marker");
+          const job = yield* seed(projectId, "Job");
+          const events = yield* follow({ ref: projectId });
+          const ready = yield* takeThrough(events, "ready");
+          assert.deepEqual(threadOf(ready, "Job")?.pullRequests, []);
 
-        const link = (number: number, linkedAt: string, source: ThreadPullRequestLink["source"]) =>
-          ({
-            host: "github.com",
-            repository: "acme/shop",
-            number,
-            url: `https://github.com/acme/shop/pull/${number}`,
-            source,
-            linkedAt,
-            snapshot: null,
-            stack: null,
-          }) satisfies ThreadPullRequestLink;
-        const second = link(8, "2026-11-30T10:05:00.000Z", "created");
-        const first = link(7, "2026-11-30T10:00:00.000Z", "agent");
-        yield* writeThreadEvent("thread.pull-request-synced", {
-          ...job,
-          pullRequests: [second, first, link(9, "2026-11-30T10:10:00.000Z", "stack-dismissed")],
-        });
-        const linked = yield* drain(events, marker);
-        assert.deepEqual(linked.map(summary), ["thread Job idle [pullRequests]"]);
-        assert.deepEqual(
-          threadOf(linked, "Job")?.pullRequests.map((pull) => [pull.number, pull.source]),
-          [
-            [7, "agent"],
-            [8, "created"],
-          ],
-        );
+          const link = (
+            number: number,
+            linkedAt: string,
+            source: ThreadPullRequestLink["source"],
+          ) =>
+            ({
+              host: "github.com",
+              repository: "acme/shop",
+              number,
+              url: `https://github.com/acme/shop/pull/${number}`,
+              source,
+              linkedAt,
+              snapshot: null,
+              stack: null,
+            }) satisfies ThreadPullRequestLink;
+          const second = link(8, "2026-11-30T10:05:00.000Z", "created");
+          const first = link(7, "2026-11-30T10:00:00.000Z", "agent");
+          yield* writeThreadEvent("thread.pull-request-synced", {
+            ...job,
+            pullRequests: [second, first, link(9, "2026-11-30T10:10:00.000Z", "stack-dismissed")],
+          });
+          const linked = yield* drain(events, marker);
+          assert.deepEqual(linked.map(summary), ["thread Job idle [pullRequests]"]);
+          assert.deepEqual(
+            threadOf(linked, "Job")?.pullRequests.map((pull) => [pull.number, pull.source]),
+            [
+              [7, "agent"],
+              [8, "created"],
+            ],
+          );
 
-        const ids = yield* IdAllocator.IdAllocatorV2;
-        const sink = yield* EventSink.EventSinkV2;
-        yield* sink.write({
-          events: [
-            {
-              id: yield* ids.allocate.event({ threadId: job.id }),
-              type: "thread.pull-request-link-updated",
-              threadId: job.id,
-              providerInstanceId: job.providerInstanceId,
-              occurredAt: yield* now,
-              payload: first,
+          assert.deepEqual(
+            threadOf(linked, "Job")?.pullRequests.map((pull) => pull.state),
+            [null, null],
+          );
+
+          const ids = yield* IdAllocator.IdAllocatorV2;
+          const sink = yield* EventSink.EventSinkV2;
+          const refresh = Effect.fn("test.refresh")(function* (payload: ThreadPullRequestLink) {
+            yield* sink.write({
+              events: [
+                {
+                  id: yield* ids.allocate.event({ threadId: job.id }),
+                  type: "thread.pull-request-link-updated",
+                  threadId: job.id,
+                  providerInstanceId: job.providerInstanceId,
+                  occurredAt: yield* now,
+                  payload,
+                },
+              ],
+            });
+            return (yield* drain(events, marker)).map(summary);
+          });
+          const read = (
+            state: "open" | "merged",
+            isDraft: boolean,
+            checksState: "pending" | "passing",
+          ) => ({
+            ...first,
+            snapshot: {
+              state,
+              title: "Fix the cart",
+              headBranch: "fix-cart",
+              baseBranch: "main",
+              isDraft,
+              updatedAt: null,
+              syncedAt: "2026-11-30T10:01:00.000Z",
+              checksState,
             },
-          ],
-        });
-        assert.deepEqual((yield* drain(events, marker)).map(summary), []);
+          });
+          assert.deepEqual(yield* refresh(read("open", true, "pending")), [
+            "thread Job idle [pullRequests]",
+          ]);
+          assert.deepEqual(yield* refresh(read("open", true, "passing")), []);
+          assert.deepEqual(yield* refresh(read("open", false, "passing")), [
+            "thread Job idle [pullRequests]",
+          ]);
+          yield* sink.write({
+            events: [
+              {
+                id: yield* ids.allocate.event({ threadId: job.id }),
+                type: "thread.pull-request-link-updated",
+                threadId: job.id,
+                providerInstanceId: job.providerInstanceId,
+                occurredAt: yield* now,
+                payload: read("merged", false, "passing"),
+              },
+            ],
+          });
+          const merged = yield* drain(events, marker);
+          assert.deepEqual(
+            threadOf(merged, "Job")?.pullRequests.map((pull) => [pull.number, pull.state]),
+            [
+              [7, "merged"],
+              [8, null],
+            ],
+          );
 
-        yield* writeThreadEvent("thread.pull-request-synced", { ...job, pullRequests: [first] });
-        const unlinked = yield* drain(events, marker);
-        assert.deepEqual(unlinked.map(summary), ["thread Job idle [pullRequests]"]);
-        assert.deepEqual(
-          threadOf(unlinked, "Job")?.pullRequests.map((pull) => pull.number),
-          [7],
-        );
-      }),
-    ),
+          yield* writeThreadEvent("thread.pull-request-synced", { ...job, pullRequests: [first] });
+          const unlinked = yield* drain(events, marker);
+          assert.deepEqual(unlinked.map(summary), ["thread Job idle [pullRequests]"]);
+          assert.deepEqual(
+            threadOf(unlinked, "Job")?.pullRequests.map((pull) => pull.number),
+            [7],
+          );
+        }),
+      ),
   );
 
   it.effect("names the thread whose agent launched it, from the first message's sender", () =>
@@ -490,6 +547,7 @@ it.effect("diffThreads names the fields a reader acts on, never updatedAt alone"
             url: "https://github.com/acme/shop/pull/7",
             source: "agent",
             linkedAt: "2026-11-30T10:00:00.000Z",
+            state: "open",
           },
         ],
       }),

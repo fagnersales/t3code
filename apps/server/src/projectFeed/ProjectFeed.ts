@@ -5,9 +5,11 @@ import {
   PROJECT_FEED_VERSION,
   type ProjectFeedChange,
   type ProjectFeedEvent,
+  type ProjectFeedPullRequest,
   type ProjectFeedThread,
   type ProjectId,
   type ThreadId,
+  type ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import * as Clock from "effect/Clock";
@@ -53,8 +55,10 @@ const THREAD_EVENT_TYPES: ReadonlySet<string> = new Set([
   "thread.unsnoozed",
   "thread.auto-settle-set",
   "thread.metadata-updated",
-  // A link or an unlink; a refresh of a linked one from GitHub is `thread.pull-request-link-updated`.
+  // A link or an unlink, and a refresh of a linked one from GitHub, which sends a line only when its
+  // state changed (its checks are not on the feed).
   "thread.pull-request-synced",
+  "thread.pull-request-link-updated",
   "thread.model-selection-updated",
   "thread.provider-switched",
   "run.created",
@@ -100,6 +104,13 @@ const isProjectFeedEvent = (stored: ApplicationStoredEvent) =>
   "aggregateKind" in stored
     ? stored.type === "project.deleted"
     : THREAD_EVENT_TYPES.has(stored.event.type);
+
+const pullRequestState = ({ snapshot }: ThreadPullRequestLink): ProjectFeedPullRequest["state"] =>
+  snapshot === null
+    ? null
+    : snapshot.state === "open" && snapshot.isDraft
+      ? "draft"
+      : snapshot.state;
 
 const iso = (value: DateTime.Utc | null | undefined) =>
   value == null ? null : DateTime.formatIso(value);
@@ -161,6 +172,7 @@ const toFeedThread = (
         url: link.url,
         source: link.source,
         linkedAt: link.linkedAt,
+        state: pullRequestState(link),
       }))
       .toSorted((left, right) => left.linkedAt.localeCompare(right.linkedAt)),
     branch: shell.branch,
