@@ -45,6 +45,8 @@ export const ProjectFeedPullRequest = Schema.Struct({
   /** How it was linked: `created`, `agent`, `manual` or `stack`. */
   source: Schema.String,
   linkedAt: Schema.String,
+  /** As T3 last read it from GitHub, an open draft as `draft`; null before its first read. */
+  state: Schema.NullOr(Schema.Literals(["open", "draft", "closed", "merged"])),
 });
 export type ProjectFeedPullRequest = typeof ProjectFeedPullRequest.Type;
 

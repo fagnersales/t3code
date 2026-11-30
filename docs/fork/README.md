@@ -43,8 +43,9 @@ Fagner's T3 Code: the Nightly he ran, plus live thread and project feeds for Hea
   to keep every thread it follows on the model and effort its Settings chose, which it sets with
   T3's own `thread.model-selection.set` command over `/ws`.
 - **Pull requests in the project feed:** each thread line carries the pull requests linked to it
-  (`pullRequests`), and a link or an unlink is a `pullRequests` change. Headquarters shows on each
-  thread the pull requests its agent opened.
+  (`pullRequests`, each with its state: open, draft, closed or merged), and a link, an unlink or a
+  change of state is a `pullRequests` change. Headquarters shows on each thread the pull requests
+  its agent opened, in T3's colours.
 - **Build identity:** versions `<nightly>-fagner.N`, app name `T3 Code (Fagner)`, no update feed
   (the updater reports updates as unavailable, so nothing can replace it with upstream).
 
