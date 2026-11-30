@@ -9,6 +9,7 @@ import {
   type ProjectId,
   type ThreadId,
 } from "@t3tools/contracts";
+import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -52,6 +53,8 @@ const THREAD_EVENT_TYPES: ReadonlySet<string> = new Set([
   "thread.unsnoozed",
   "thread.auto-settle-set",
   "thread.metadata-updated",
+  // A link or an unlink; a refresh of a linked one from GitHub is `thread.pull-request-link-updated`.
+  "thread.pull-request-synced",
   "thread.model-selection-updated",
   "thread.provider-switched",
   "run.created",
@@ -150,6 +153,16 @@ const toFeedThread = (
     providerInstanceId: shell.modelSelection.instanceId,
     model: shell.modelSelection.model,
     modelOptions: shell.modelSelection.options ?? [],
+    pullRequests: visibleThreadPullRequests(shell.pullRequests ?? [])
+      .map((link) => ({
+        host: link.host,
+        repository: link.repository,
+        number: link.number,
+        url: link.url,
+        source: link.source,
+        linkedAt: link.linkedAt,
+      }))
+      .toSorted((left, right) => left.linkedAt.localeCompare(right.linkedAt)),
     branch: shell.branch,
     worktreePath: shell.worktreePath,
     createdAt: DateTime.formatIso(shell.createdAt),
@@ -195,6 +208,7 @@ export const diffThreads = (
   ) {
     changes.push("model");
   }
+  if (!sameJson(previous.pullRequests, next.pullRequests)) changes.push("pullRequests");
   if (previous.branch !== next.branch) changes.push("branch");
   if (previous.worktreePath !== next.worktreePath) changes.push("worktree");
   return changes;

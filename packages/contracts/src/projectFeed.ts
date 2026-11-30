@@ -35,6 +35,19 @@ export const ProjectFeedPendingRequest = Schema.Struct({
 });
 export type ProjectFeedPendingRequest = typeof ProjectFeedPendingRequest.Type;
 
+/** A pull request linked to the thread, as the thread's pull request list shows it. */
+export const ProjectFeedPullRequest = Schema.Struct({
+  host: Schema.String,
+  /** `owner/name`. */
+  repository: Schema.String,
+  number: Schema.Int,
+  url: Schema.String,
+  /** How it was linked: `created`, `agent`, `manual` or `stack`. */
+  source: Schema.String,
+  linkedAt: Schema.String,
+});
+export type ProjectFeedPullRequest = typeof ProjectFeedPullRequest.Type;
+
 export const ProjectFeedThread = Schema.Struct({
   threadId: Schema.String,
   projectId: Schema.String,
@@ -67,6 +80,11 @@ export const ProjectFeedThread = Schema.Struct({
   model: Schema.String,
   /** The model's options as the thread holds them (`effort`, `fastMode`, …); empty when it sets none. */
   modelOptions: Schema.Array(ProviderOptionSelection),
+  /**
+   * Its linked pull requests, merged and closed ones included, oldest linked first; a link
+   * dismissed from a stack is left out. A refresh of a pull request's state from GitHub is no change.
+   */
+  pullRequests: Schema.Array(ProjectFeedPullRequest),
   branch: Schema.NullOr(Schema.String),
   worktreePath: Schema.NullOr(Schema.String),
   createdAt: Schema.String,
@@ -87,6 +105,7 @@ export const ProjectFeedChange = Schema.Literals([
   "parent",
   "launcher",
   "model",
+  "pullRequests",
   "branch",
   "worktree",
 ]);
